@@ -1,0 +1,28 @@
+# 临时验证产物（仅根目录，不影响 tests/ 下的正式测试）
+/_test*.html
+/_probe*.html
+/_doc_shot.html
+/_test_parser.js
+/_test_dxf_parser.js
+/_test_bulge.js
+/_make_*.py
+/_shp_test/
+/_dxf_test/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node
+node_modules/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 测试资产不上传
+tests/

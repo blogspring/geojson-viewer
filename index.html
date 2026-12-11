@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>本地空间数据浏览器 · GeoJSON / SHP / DXF</title>
+  <link rel="stylesheet" href="vendor/leaflet.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div id="gv-app" class="gv-app">
+    <header class="gv-header">
+      <div class="gv-brand">
+        <span class="gv-logo" aria-hidden="true">◎</span>
+        <div class="gv-brand-copy">
+          <div class="gv-title">本地空间数据浏览器</div>
+          <div class="gv-subtitle">GeoJSON / SHP / DXF · 只在本机解析，不会上传</div>
+        </div>
+      </div>
+
+      <label class="gv-file-btn" title="选择本地 GeoJSON / SHP / DXF 文件，可多选 .shp/.dbf/.prj 或选 ZIP">
+        加载数据
+        <input id="gv-file" type="file" multiple accept=".geojson,.json,.shp,.dbf,.prj,.shx,.cpg,.dxf,.zip,application/geo+json,application/json">
+      </label>
+      <button id="gv-shp-settings-btn" class="gv-button" type="button" title="SHP 编码与坐标系设置">SHP 设置</button>
+      <button id="gv-dxf-settings-btn" class="gv-button" type="button" title="DXF 坐标配准与实体设置">DXF 设置</button>
+
+      <select id="gv-basemap" class="gv-select" title="底图">
+        <option value="imagery">高德影像图</option>
+        <option value="street">高德街道图</option>
+        <option value="none">无底图</option>
+      </select>
+
+      <label class="gv-convert" title="高德底图使用 GCJ-02 坐标；源数据通常是 WGS84">
+        <input id="gv-convert" type="checkbox" checked>
+        WGS84 → GCJ-02
+      </label>
+
+      <div class="gv-search-shell">
+        <span class="gv-search-icon" aria-hidden="true">⌕</span>
+        <input id="gv-search" type="search" placeholder="搜索任意属性…" autocomplete="off">
+      </div>
+
+      <button id="gv-reset" class="gv-button" type="button">重置视角</button>
+      <span id="gv-summary" class="gv-summary">尚未加载数据</span>
+    </header>
+
+    <div id="gv-drop-hint" class="gv-drop-hint">
+      <div class="gv-drop-card">
+        <div class="gv-drop-icon" aria-hidden="true">⇩</div>
+        <h1>拖入数据文件，或点击上方「加载数据」</h1>
+        <p>支持 GeoJSON（点/线/面）、Shapefile（.shp + .dbf + .prj 多文件或 .zip）、DXF（中文图层与属性）。</p>
+        <p class="gv-drop-note">SHP 自动识别 GBK/UTF-8 与投影；DXF 缺省按 CGCS2000 / 117°E 高斯投影反算，可在「DXF 设置」中改为控制点配准。高德底图默认 WGS84 → GCJ-02。全部本地解析，不上传。</p>
+      </div>
+    </div>
+
+    <div id="gv-workspace" class="gv-workspace" hidden>
+      <aside id="gv-sidebar" class="gv-sidebar">
+        <div class="gv-panel-head">
+          <div class="gv-panel-row">
+            <div>
+              <div id="gv-result-count" class="gv-panel-title">0 个对象</div>
+              <div id="gv-render-count" class="gv-panel-caption">已显示 0</div>
+            </div>
+            <span id="gv-filter-count" class="gv-filter-count" hidden>0 项筛选</span>
+          </div>
+          <div class="gv-sort-row">
+            <label for="gv-sort">排序</label>
+            <select id="gv-sort" class="gv-select gv-select-sm"></select>
+          </div>
+        </div>
+        <div id="gv-list" class="gv-list" role="listbox" aria-label="筛选结果"></div>
+        <button id="gv-load-more" class="gv-load-more" type="button" hidden>加载更多</button>
+
+        <aside id="gv-detail" class="gv-detail" hidden>
+          <div class="gv-detail-head">
+            <div class="gv-detail-copy">
+              <div class="gv-detail-kicker">当前对象</div>
+              <h2 id="gv-detail-title" class="gv-detail-title"></h2>
+            </div>
+            <div class="gv-detail-tools">
+              <button id="gv-fields-btn" class="gv-tool-btn" type="button" title="选择详情中显示的字段">字段</button>
+              <button id="gv-detail-close" class="gv-icon-btn" type="button" title="关闭详情" aria-label="关闭详情">×</button>
+            </div>
+          </div>
+          <div id="gv-detail-body" class="gv-detail-body"></div>
+        </aside>
+      </aside>
+
+      <section class="gv-map-wrap" aria-label="地图">
+        <div id="gv-map" class="gv-map"></div>
+        <section id="gv-legend" class="gv-legend" aria-label="图例">
+          <div class="gv-legend-head">
+            <span id="gv-legend-title" class="gv-legend-title">图例</span>
+            <button id="gv-legend-toggle" class="gv-legend-toggle" type="button" aria-expanded="true">⌃</button>
+          </div>
+          <div class="gv-legend-body">
+            <div class="gv-legend-row">
+              <label for="gv-category-field">分类字段</label>
+              <select id="gv-category-field" class="gv-select gv-select-sm"></select>
+            </div>
+            <div id="gv-palettes" class="gv-palettes"></div>
+            <div id="gv-legend-items" class="gv-legend-items"></div>
+          </div>
+        </section>
+        <div id="gv-map-message" class="gv-map-message" role="alert"></div>
+      </section>
+    </div>
+
+    <div id="gv-filter-panel" class="gv-filter-panel" hidden>
+      <div class="gv-filter-head">
+        <b>过滤字段</b>
+        <select id="gv-add-field" class="gv-select gv-select-sm"></select>
+      </div>
+      <div id="gv-filter-chips" class="gv-filter-chips"></div>
+      <div id="gv-filter-dyn" class="gv-filter-dyn"></div>
+    </div>
+
+    <div id="gv-fields-panel" class="gv-fields-panel" hidden>
+      <div class="gv-fields-head">
+        <b>详情显示字段</b>
+        <button id="gv-fields-close" class="gv-icon-btn" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="gv-fields-actions">
+        <button type="button" data-act="all">全选</button>
+        <button type="button" data-act="none">清空</button>
+        <button type="button" data-act="default">恢复默认</button>
+      </div>
+      <div id="gv-fields-list" class="gv-fields-list"></div>
+    </div>
+
+    <div id="gv-shp-panel" class="gv-shp-panel" hidden>
+      <div class="gv-shp-head">
+        <b>SHP 导入设置</b>
+        <button id="gv-shp-close" class="gv-icon-btn" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="gv-shp-body">
+        <label class="gv-shp-row">属性编码
+          <select id="gv-shp-encoding" class="gv-select gv-select-sm">
+            <option value="auto">自动识别（推荐）</option>
+            <option value="gb18030">GB18030 / GBK</option>
+            <option value="utf-8">UTF-8</option>
+            <option value="big5">Big5</option>
+            <option value="cp437">CP437</option>
+          </select>
+        </label>
+        <label class="gv-shp-row">坐标处理
+          <select id="gv-shp-crs" class="gv-select gv-select-sm">
+            <option value="auto">自动读取 .prj（推荐）</option>
+            <option value="wgs84">源数据已是 WGS84 经纬度</option>
+            <option value="mercator">Web 墨卡托 (EPSG:3857)</option>
+            <option value="tm">高斯克吕格 / UTM</option>
+            <option value="raw">不转换，按原值显示</option>
+          </select>
+        </label>
+        <label class="gv-shp-row gv-shp-check"><input id="gv-shp-stripzone" type="checkbox"> 自动去掉高斯带号前缀（如 39501787 → 501787）</label>
+        <label class="gv-shp-row">中央经线（留空则用 .prj）
+          <input id="gv-shp-lon0" class="gv-shp-input" type="number" step="0.0001" placeholder="例如 117">
+        </label>
+        <details class="gv-shp-adv">
+          <summary>高级：三 / 七参数基准转换</summary>
+          <div class="gv-shp-grid">
+            <label>X 平移 <input id="gv-dp-dx" type="number" step="0.01" value="0"></label>
+            <label>Y 平移 <input id="gv-dp-dy" type="number" step="0.01" value="0"></label>
+            <label>Z 平移 <input id="gv-dp-dz" type="number" step="0.01" value="0"></label>
+            <label>X 旋转″ <input id="gv-dp-rx" type="number" step="0.0001" value="0"></label>
+            <label>Y 旋转″ <input id="gv-dp-ry" type="number" step="0.0001" value="0"></label>
+            <label>Z 旋转″ <input id="gv-dp-rz" type="number" step="0.0001" value="0"></label>
+            <label>尺度 ppm <input id="gv-dp-s" type="number" step="0.0001" value="0"></label>
+            <label>源椭球长轴 <input id="gv-dp-sa" type="number" value="6378245"></label>
+            <label>源椭球扁率倒数 <input id="gv-dp-srf" type="number" step="0.0001" value="298.3"></label>
+          </div>
+        </details>
+        <div class="gv-shp-foot">
+          <button id="gv-shp-reload" class="gv-button" type="button">按此设置重新加载</button>
+          <span id="gv-shp-hint" class="gv-shp-hint">设置后重新选择文件即可生效</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="gv-dxf-panel" class="gv-shp-panel gv-dxf-panel" hidden>
+      <div class="gv-shp-head">
+        <b>DXF 导入设置</b>
+        <button id="gv-dxf-close" class="gv-icon-btn" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="gv-shp-body">
+        <label class="gv-shp-row">坐标处理
+          <select id="gv-dxf-reg" class="gv-select gv-select-sm">
+            <option value="cgcs2000" selected>CGCS2000 · 117°E 高斯投影（缺省）</option>
+            <option value="affine">两点控制点配准</option>
+            <option value="native">原生坐标（已是经纬度）</option>
+            <option value="offset">原值 + 偏移量</option>
+          </select>
+        </label>
+        <div id="gv-dxf-tm">
+          <div class="gv-dxf-grid">
+            <label>中央经线 <input id="gv-dxf-lon0" type="number" step="0.000001" value="117"></label>
+            <label>假东移 E0 <input id="gv-dxf-fe" type="number" step="any" value="500000"></label>
+            <label>假北移 N0 <input id="gv-dxf-fn" type="number" step="any" value="0"></label>
+            <label>比例因子 k0 <input id="gv-dxf-k0" type="number" step="0.0000001" value="1"></label>
+          </div>
+          <label class="gv-dxf-check"><input id="gv-dxf-strip" type="checkbox" checked> 含 3° 带号前缀（如 39500000）</label>
+          <p class="gv-dxf-tip">缺省按 CGCS2000 高斯投影反算：中央经线 117°E、假东移 500000m。若 CAD 坐标已去掉带号，保持勾选即可。</p>
+        </div>
+        <div id="gv-dxf-affine" hidden>
+          <div class="gv-dxf-grid">
+            <label>源点 1 X <input id="gv-dxf-s1x" type="number" step="any" placeholder="500000"></label>
+            <label>源点 1 Y <input id="gv-dxf-s1y" type="number" step="0.01" value="0" placeholder="4000000"></label>
+            <label>目标经度 1 <input id="gv-dxf-t1x" type="number" step="0.000001" placeholder="117.000000"></label>
+            <label>目标纬度 1 <input id="gv-dxf-t1y" type="number" step="0.0001" placeholder="36.68"></label>
+            <label>源点 2 X <input id="gv-dxf-s2x" type="number" step="any" placeholder="501000"></label>
+            <label>源点 2 Y <input id="gv-dxf-s2y" type="number" step="0.01" placeholder="4000000"></label>
+            <label>目标经度 2 <input id="gv-dxf-t2x" type="number" step="0.000001" placeholder="117.012900"></label>
+            <label>目标纬度 2 <input id="gv-dxf-t2y" type="number" step="0.0001" placeholder="36.68"></label>
+          </div>
+          <p class="gv-dxf-tip">在 CAD 中量取两个已知点坐标，填入其对应经纬度；自动计算平移、旋转与缩放。</p>
+        </div>
+        <div id="gv-dxf-offset" hidden>
+          <label class="gv-shp-row">X 偏移 <input id="gv-dxf-ox" class="gv-shp-input" type="number" step="0.000001" value="0"></label>
+          <label class="gv-shp-row">Y 偏移 <input id="gv-dxf-oy" class="gv-shp-input" type="number" step="0.0001" value="0"></label>
+        </div>
+        <label class="gv-shp-row">图层过滤（留空=全部，逗号分隔）
+          <input id="gv-dxf-layers" class="gv-shp-input" type="text" placeholder="宗地,道路,注记">
+        </label>
+        <details class="gv-shp-adv">
+          <summary>高级：实体类型与曲线精度</summary>
+          <div class="gv-shp-grid">
+            <label>圆分段 <input id="gv-dxf-cseg" type="number" value="64"></label>
+            <label>弧分段 <input id="gv-dxf-aseg" type="number" value="48"></label>
+          </div>
+          <div id="gv-dxf-types" class="gv-dxf-types"></div>
+        </details>
+        <div class="gv-shp-foot">
+          <button id="gv-dxf-reload" class="gv-button" type="button">按此设置重新加载</button>
+          <span id="gv-dxf-hint" class="gv-shp-hint">设置后重新选择文件即可生效</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="vendor/leaflet.js"></script>
+  <script src="vendor/shp-reader.js"></script>
+  <script src="vendor/dxf-reader.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
