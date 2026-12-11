@@ -331,11 +331,18 @@
     $("gv-map-message").classList.remove("is-visible");
   }
 
+  function isSelectedFeature(feature) {
+    return state.selectedId != null && feature != null && String(feature.__id) === String(state.selectedId);
+  }
+
   function styleFeature(feature) {
     var pass = passesFilters(feature);
     var color = featureColor(feature);
     if (!pass) {
       return { color: "rgba(0,0,0,0)", weight: 0, opacity: 0, fillColor: color, fillOpacity: 0 };
+    }
+    if (isSelectedFeature(feature)) {
+      return { color: "#0b2545", weight: 3.2, opacity: 1, fillColor: color, fillOpacity: 0.72 };
     }
     return { color: "#334d52", weight: 1.05, opacity: 0.9, fillColor: color, fillOpacity: 0.58 };
   }
@@ -369,7 +376,14 @@
   function applyStyles() {
     if (!state.geoLayer) { return; }
     state.geoLayer.eachLayer(function (layer) {
-      if (layer.feature) { layer.setStyle(styleFeature(layer.feature)); }
+      if (!layer.feature) { return; }
+      layer.setStyle(styleFeature(layer.feature));
+      // 点要素选中时放大半径
+      if (layer.setRadius && typeof layer.getRadius === "function") {
+        layer.setRadius(isSelectedFeature(layer.feature) ? 8 : 5);
+      }
+      // 选中要素置顶，避免加粗边框被相邻要素盖住
+      if (isSelectedFeature(layer.feature) && layer.bringToFront) { layer.bringToFront(); }
     });
   }
 
@@ -597,6 +611,7 @@
 
   function selectFeature(id) {
     state.selectedId = id;
+    applyStyles();
     Array.prototype.forEach.call($("gv-list").querySelectorAll(".gv-card"), function (c) {
       c.classList.toggle("is-active", c.dataset.id === String(id));
     });
@@ -956,6 +971,7 @@
   $("gv-detail-close").addEventListener("click", function () {
     $("gv-detail").hidden = true;
     state.selectedId = null;
+    applyStyles();
     renderList(false);
   });
 
